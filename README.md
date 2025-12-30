@@ -1,0 +1,1 @@
+# mind-grade-diary
