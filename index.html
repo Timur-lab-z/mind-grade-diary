@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Mind-Grade 3.3 | Delete & Sync</title>
+    <style>
+        :root { --bg: #0b0e14; --glass: rgba(255, 255, 255, 0.05); --accent: #7d5fff; --cyan: #00d2ff; --text: #e0e0e0; --input-bg: #2a2a2a; }
+        body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Segoe UI', sans-serif; height: 100vh; overflow: hidden; }
+        #login-screen { position: fixed; inset: 0; background: var(--bg); z-index: 1000; display: flex; align-items: center; justify-content: center; }
+        .login-box { background: var(--glass); backdrop-filter: blur(20px); padding: 40px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1); text-align: center; }
+        #main-ui { display: none; height: 100%; }
+        .container { display: flex; height: 100%; }
+        nav { width: 250px; background: rgba(0,0,0,0.3); padding: 20px; border-right: 1px solid rgba(255,255,255,0.1); }
+        .nav-item { padding: 12px; margin-bottom: 10px; cursor: pointer; border-radius: 8px; transition: 0.3s; color: var(--text); }
+        .nav-item:hover, .nav-item.active { background: var(--accent); color: white; }
+        main { flex: 1; padding: 30px; overflow-y: auto; }
+        .glass-card { background: var(--glass); padding: 20px; border-radius: 15px; border: 1px solid rgba(255,255,255,0.1); margin-bottom: 20px; color: var(--text); }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; color: var(--text); }
+        th, td { padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left; }
+        .grade-badge { background: var(--cyan); color: #000; padding: 2px 8px; border-radius: 4px; font-weight: bold; margin-right: 5px; font-size: 14px; }
+        .delete-btn { background: #ff5555; color: white; border: none; padding: 2px 6px; border-radius: 4px; cursor: pointer; margin-left: 5px; }
+        input, select, button { background: var(--input-bg); border: 1px solid rgba(255,255,255,0.2); color: var(--text); padding: 8px; border-radius: 5px; margin: 5px 0; cursor: pointer; }
+        select option { background: var(--input-bg); color: var(--text); }
+        .teacher-only { display: none; background: rgba(125, 95, 255, 0.1); padding: 15px; border-radius: 10px; margin-bottom: 20px; }
+        .schedule-table th, .schedule-table td { text-align: center; }
+        .schedule-table th:first-child, .schedule-table td:first-child { text-align: left; }
+    </style>
+</head>
+<body>
+    <div id="login-screen">
+        <div class="login-box">
+            <h2 style="color:var(--cyan)">MIND-GRADE 3.3</h2>
+            <input type="text" id="user-login" placeholder="Логин (123, lera, ivan, ludmila)"><br>
+            <input type="password" id="user-pass" placeholder="Пароль"><br>
+            <button onclick="login()" style="width:100%; background:var(--accent)">ВОЙТИ</button>
+            <p id="login-err" style="color:red; font-size:12px"></p>
+        </div>
+    </div>
+    <div id="main-ui">
+        <div class="container">
+            <nav>
+                <h3 id="user-display">Меню</h3>
+                <div class="nav-item active" onclick="showTab('grades')">📊 Оценки</div>
+                <div class="nav-item" onclick="showTab('schedule')">📅 Расписание</div>
+                <div class="nav-item" onclick="showTab('hw')">📚 ДЗ</div>
+                <div class="nav-item" onclick="location.reload()">🚪 Выход</div>
+            </nav>
+            <main>
+                <div id="tab-grades" class="tab">
+                    <div class="glass-card">
+                        <h2 id="journal-title">Журнал</h2>
+                        <div class="teacher-only" id="t-controls">
+                            <select id="student-select" onchange="renderGrades()"></select>
+                            <select id="subject-select"></select>
+                            <input type="date" id="grade-date">
+                            <input type="number" id="grade-val" placeholder="5" min="2" max="5" style="width:50px">
+                            <button onclick="addGrade()" style="background:var(--cyan); color:black">Выставить</button>
+                        </div>
+                        <table id="grades-table">
+                            <thead><tr><th>Предмет</th><th>Оценки</th></tr></thead>
+                            <tbody id="grades-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div id="tab-schedule" class="tab" style="display:none">
+                    <div class="glass-card">
+                        <h2>Расписание на неделю</h2>
+                        <table class="schedule-table">
+                            <thead>
+                                <tr><th>Время</th><th>ПН</th><th>ВТ</th><th>СР</th><th>ЧТ</th><th>ПТ</th></tr>
+                            </thead>
+                            <tbody id="schedule-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div id="tab-hw" class="tab" style="display:none">
+                    <div class="glass-card">
+                        <h2>Домашнее задание</h2>
+                        <div class="teacher-only">
+                            <select id="hw-subject-select"></select>
+                            <input type="date" id="hw-date">
+                            <input type="text" id="hw-text" placeholder="Задание..." style="width:250px">
+                            <button onclick="addHW()">Добавить</button>
+                        </div>
+                        <div id="hw-list"></div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+<script>
+    const subjects = ["Математика", "Русский язык", "Литература", "История", "Физика", "Химия", "Биология", "География", "Информатика", "Английский язык", "Физкультура", "ИЗО"];
+    const students = [
+        {id: 'lera', name: 'Ученица: Лера К.'},
+        {id: 'ivan', name: 'Ученик: Иван И.'},
+        {id: 'ludmila', name: 'Ученица: Людмила С.'}
+    ];
+    const scheduleData = {
+        '09:00': ["Математика", "Русский язык", "Физика", "Информатика", "Английский язык"],
+        '10:00': ["Русский язык", "Математика", "Химия", "История", "География"],
+        '11:00': ["Английский язык", "Литература", "Биология", "Физкультура", "Математика"],
+        '12:30': ["История", "География", "Обществознание", "Литература", "Физика"],
+        '13:30': ["Физкультура", "ИЗО", "Математика", "Английский язык", "Биология"]
+    };
+    let currentUser = null; 
+    let db = JSON.parse(localStorage.getItem('mind_db_v3')) || { grades: {}, homework: [] };
+
+    function login() {
+        const l = document.getElementById('user-login').value;
+        const p = document.getElementById('user-pass').value;
+        if (l === '123' && p === '123') currentUser = {role: 'teacher', name: 'Учитель'};
+        else { const found = students.find(s => s.id === l && p === l); if (found) currentUser = {role: 'student', id: found.id, name: found.name}; }
+        if (!currentUser) { document.getElementById('login-err').innerText = "Неверный логин или пароль!"; return; }
+        document.getElementById('login-screen').style.display = 'none';
+        document.getElementById('main-ui').style.display = 'block';
+        document.getElementById('user-display').innerText = currentUser.name;
+        if (currentUser.role === 'teacher') { document.querySelectorAll('.teacher-only').forEach(el => el.style.display = 'block'); initTeacherPanel(); }
+        initGeneral();
+        renderGrades();
+        renderHW();
+        renderSchedule();
+    }
+    function initTeacherPanel() {
+        const sSelect = document.getElementById('student-select');
+        students.forEach(s => sSelect.innerHTML += `<option value="${s.id}">${s.name}</option>`);
+    }
+    function initGeneral() {
+        const s1 = document.getElementById('subject-select');
+        const s2 = document.getElementById('hw-subject-select');
+        subjects.forEach(s => { s1.innerHTML += `<option value="${s}">${s}</option>`; s2.innerHTML += `<option value="${s}">${s}</option>`; });
+    }
+    function renderSchedule() {
+        const body = document.getElementById('schedule-body');
+        body.innerHTML = "";
+        for (const time in scheduleData) {
+            const row = `<tr>
+                <td>${time}</td>
+                <td>${scheduleData[time][0]}</td><td>${scheduleData[time][1]}</td>
+                <td>${scheduleData[time][2]}</td><td>${scheduleData[time][3]}</td>
+                <td>${scheduleData[time][4]}</td>
+            </tr>`;
+            body.innerHTML += row;
+        }
+    }
+    function addGrade() {
+        const sid = document.getElementById('student-select').value;
+        const sub = document.getElementById('subject-select').value;
+        const date = document.getElementById('grade-date').value;
+        const val = document.getElementById('grade-val').value;
+        if (!date || !val) return alert("Заполни дату и оценку!");
+        if (!db.grades[sid]) db.grades[sid] = {};
+        if (!db.grades[sid][sub]) db.grades[sid][sub] = [];
+        db.grades[sid][sub].push({date, val});
+        save();
+        renderGrades();
+    }
+    function renderGrades() {
+        const body = document.getElementById('grades-body');
+        body.innerHTML = "";
+        const targetId = (currentUser.role === 'teacher') ? document.getElementById('student-select').value : currentUser.id;
+        document.getElementById('journal-title').innerText = (currentUser.role === 'teacher') ? "Журнал (просмотр: " + targetId + ")" : "Мои оценки";
+
+        subjects.forEach(sub => {
+            let gradesHtml = "";
+            if (db.grades[targetId] && db.grades[targetId][sub]) {
+                db.grades[targetId][sub].sort((a,b) => new Date(a.date) - new Date(b.date));
+                gradesHtml = db.grades[targetId][sub].map((g, i) => {
+                    let gradeHtml = `<span class="grade-badge">${g.val}</span> <small>${g.date}</small>`;
+                    if (currentUser.role === 'teacher') {
+                        gradeHtml += `<button class="delete-btn" onclick="deleteGrade('${targetId}', '${sub}', ${i})">❌</button>`;
+                    }
+                    return gradeHtml;
+                }).join('');
+            }
+            body.innerHTML += `<tr><td>${sub}</td><td>${gradesHtml}</td></tr>`;
+        });
+    }
+
+    function deleteGrade(studentId, subject, index) {
+        if (confirm("Точно удалить оценку?")) {
+            db.grades[studentId][subject].splice(index, 1);
+            save();
+            renderGrades();
+        }
+    }
+    
+    function addHW() {
+        const sub = document.getElementById('hw-subject-select').value;
+        const date = document.getElementById('hw-date').value;
+        const text = document.getElementById('hw-text').value;
+        if (!date || !text) return;
+        db.homework.push({sub, date, text});
+        save();
+        renderHW();
+    }
+    function renderHW() {
+        const list = document.getElementById('hw-list');
+        list.innerHTML = "";
+        db.homework.sort((a,b) => new Date(a.date) - new Date(b.date)).forEach((h, i) => {
+            let hwHtml = `<b>${h.date}</b> [${h.sub}]: ${h.text}`;
+            if (currentUser.role === 'teacher') {
+                hwHtml += `<button class="delete-btn" onclick="deleteHW(${i})">❌</button>`;
+            }
+            list.innerHTML += `<div class="glass-card">${hwHtml}</div>`;
+        });
+    }
+    function deleteHW(i) { db.homework.splice(i, 1); save(); renderHW(); }
+    function save() { localStorage.setItem('mind_db_v3', JSON.stringify(db)); }
+    function showTab(t) {
+        document.querySelectorAll('.tab').forEach(el => el.style.display = 'none');
+        document.getElementById('tab-' + t).style.display = 'block';
+        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        event.currentTarget.classList.add('active');
+    }
+</script>
+</body>
+</html>
